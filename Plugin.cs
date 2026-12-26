@@ -25,6 +25,8 @@ namespace PerfectSlotOnly
         // The threshold the highlights were last refreshed for; 0 while the mod is off.
         private static int appliedMinMatches;
 
+        private static int availableSlots;
+
         [System.Runtime.InteropServices.DllImport("USER32.dll")] public static extern short GetKeyState(int nVirtKey);
         private static bool IsCapsLockOn => (GetKeyState(0x14) & 1) > 0;
 
@@ -61,7 +63,7 @@ namespace PerfectSlotOnly
         {
             if (!IsCapsLockOn) return;
             GUIStyle style = new GUIStyle(GUI.skin.label) { fontSize = 24 };
-            GUI.Label(new Rect(20, Screen.height - 60, 500, 40), new GUIContent($"Matching sides: {minMatches}+   [ ]"), style);
+            GUI.Label(new Rect(20, Screen.height - 60, 700, 40), new GUIContent($"Matching sides: {minMatches}+   [ ]   Slots: {availableSlots}"), style);
         }
 
         private static bool IsSlotPerfectRot(TileSlot slot, Tile tile, int rot)
@@ -113,6 +115,7 @@ namespace PerfectSlotOnly
                     value.SetState(TileSlotState.Invalid);
                 }
             }
+            availableSlots = ___tileSlots.Values.Count(x => x.IsValid);
         }
 
         [HarmonyPatch(typeof(ChangeCameraBackgroundBasedOnFocus), "Update")]
