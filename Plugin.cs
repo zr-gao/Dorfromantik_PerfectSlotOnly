@@ -42,8 +42,9 @@ namespace PerfectSlotOnly
         {
             if (IsCapsLockOn)
             {
-                if (Input.GetKeyDown(KeyCode.LeftBracket)) minMatches = Mathf.Max(1, minMatches - 1);
-                if (Input.GetKeyDown(KeyCode.RightBracket)) minMatches = Mathf.Min(6, minMatches + 1);
+                // Mouse3 and Mouse4 are the back and forward side buttons.
+                if (Input.GetKeyDown(KeyCode.LeftBracket) || Input.GetKeyDown(KeyCode.Mouse3)) minMatches = Mathf.Max(1, minMatches - 1);
+                if (Input.GetKeyDown(KeyCode.RightBracket) || Input.GetKeyDown(KeyCode.Mouse4)) minMatches = Mathf.Min(6, minMatches + 1);
             }
 
             int wanted = IsCapsLockOn ? minMatches : 0;
