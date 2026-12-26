@@ -1,5 +1,7 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using BepInEx;
+using Dorfromantik;
 using HarmonyLib;
 using UnityEngine;
 
@@ -18,7 +20,10 @@ namespace PerfectSlotOnly
 
         private static PerfectSlotOnlyBase Instance;
 
-        private static bool IsAllowKeyHeld => Input.GetKey(KeyCode.LeftShift);
+        private static int minMatches = 1;
+
+        // The threshold the highlights were last refreshed for; 0 while the mod is off.
+        private static int appliedMinMatches;
 
         [System.Runtime.InteropServices.DllImport("USER32.dll")] public static extern short GetKeyState(int nVirtKey);
         private static bool IsCapsLockOn => (GetKeyState(0x14) & 1) > 0;
@@ -33,34 +38,50 @@ namespace PerfectSlotOnly
             harmony.PatchAll(typeof(PerfectSlotOnlyBase));
         }
 
+        private void Update()
+        {
+            if (IsCapsLockOn)
+            {
+                if (Input.GetKeyDown(KeyCode.LeftBracket)) minMatches = Mathf.Max(1, minMatches - 1);
+                if (Input.GetKeyDown(KeyCode.RightBracket)) minMatches = Mathf.Min(6, minMatches + 1);
+            }
+
+            int wanted = IsCapsLockOn ? minMatches : 0;
+            if (wanted == appliedMinMatches) return;
+            appliedMinMatches = wanted;
+
+            // The game itself refreshes the slots only when the tile or the board changes.
+            TilePlacer placer = FindObjectOfType<TilePlacer>();
+            TileSlotPreviewer previewer = FindObjectOfType<TileSlotPreviewer>();
+            if (placer != null && previewer != null) previewer.UpdateTileSlotValidity(placer.CurrentTile);
+        }
+
+        private void OnGUI()
+        {
+            if (!IsCapsLockOn) return;
+            GUIStyle style = new GUIStyle(GUI.skin.label) { fontSize = 24 };
+            GUI.Label(new Rect(20, 20, 500, 40), new GUIContent($"Matching sides: {minMatches}+   [ ]"), style);
+        }
+
         private static bool IsSlotPerfectRot(TileSlot slot, Tile tile, int rot)
         {
-            int num = 0;
             for (int i = 0; i < 6; i++)
             {
-                int directionIndex = (i - rot + 6) % 6;
                 Tile neighbor = slot.NeighborTiles[i];
-                if (neighbor == null)
-                {
-                    num++;
-                    continue;
-                }
-                GroupType groupType = tile.GetElementGroup(directionIndex, Space.World)?.GroupType;
-                GroupType groupType2 = neighbor.GetElementGroup((i + 3) % 6, Space.World)?.GroupType;
-                if (groupType == groupType2)
-                {
-                    num++;
-                }
-                else if (groupType != null && groupType2 != null && (groupType == neighbor.GetElementGroup((i + 3) % 6, Space.World, groupType)?.GroupType || groupType2 == tile.GetElementGroup(directionIndex, Space.World, groupType2)?.GroupType))
-                {
-                    num++;
-                }
-                else if ((tile.GetHybridEdges(directionIndex, Space.World).Count > 0 && groupType2 == null) || (neighbor.GetHybridEdges((i + 3) % 6, Space.World).Count > 0 && groupType == null))
-                {
-                    num++;
-                }
+                if (neighbor == null) continue;
+
+                // Edge types, not element groups: a pre-placed tile has no groups until it is connected to the board.
+                int side = (i - rot + 6) % 6;
+                int neighborSide = (i + 3) % 6;
+                List<GroupType> types = tile.GetEdgeTypes(side, Space.World);
+                List<GroupType> neighborTypes = neighbor.GetEdgeTypes(neighborSide, Space.World);
+                bool matches = types.Any(neighborTypes.Contains)
+                    || (types.Count == 0 && neighborTypes.Count == 0)
+                    || (types.Count == 0 && neighbor.GetHybridEdges(neighborSide, Space.World).Count > 0)
+                    || (neighborTypes.Count == 0 && tile.GetHybridEdges(side, Space.World).Count > 0);
+                if (!matches) return false;
             }
-            return num == 6;
+            return true;
         }
         private static bool IsSlotPerfect(TileSlot slot, Tile tile)
         {
@@ -77,17 +98,18 @@ namespace PerfectSlotOnly
 
         [HarmonyPatch(typeof(TileSlotPreviewer), "UpdateTileSlotValidity")]
         [HarmonyPostfix]
-        private static void ShowPerfectSlotOnly(Tile newTile, ref Dictionary<Vector2Int, TileSlot> ___tileSlots)
+        private static void ShowPerfectSlotOnly(Tile newTile, Dictionary<Vector2Int, TileSlot> ___tileSlots, InputRouter ___inputRouter)
         {
+            // Same early exit as the patched method: the matching-tile tool may be used on any slot.
+            if (!IsCapsLockOn || newTile == null || ___inputRouter.ActiveTool == ToolId.MatchingTile) return;
+
             foreach (TileSlot value in ___tileSlots.Values)
             {
-                if (IsCapsLockOn)
-                // if (!IsAllowKeyHeld)
+                // In a perfect slot every neighbor is a matching side. No neighbors: first tile of an empty board.
+                int neighbors = value.NeighborTiles.Count(x => x != null);
+                if ((neighbors > 0 && neighbors < minMatches) || !IsSlotPerfect(value, newTile))
                 {
-                    if (!IsSlotPerfect(value, newTile))
-                    {
-                        value.SetState(TileSlotState.Invalid);
-                    }
+                    value.SetState(TileSlotState.Invalid);
                 }
             }
         }
