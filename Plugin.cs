@@ -60,7 +60,7 @@ namespace PerfectSlotOnly
         {
             if (!IsCapsLockOn) return;
             GUIStyle style = new GUIStyle(GUI.skin.label) { fontSize = 24 };
-            GUI.Label(new Rect(20, 20, 500, 40), new GUIContent($"Matching sides: {minMatches}+   [ ]"), style);
+            GUI.Label(new Rect(20, Screen.height - 60, 500, 40), new GUIContent($"Matching sides: {minMatches}+   [ ]"), style);
         }
 
         private static bool IsSlotPerfectRot(TileSlot slot, Tile tile, int rot)
